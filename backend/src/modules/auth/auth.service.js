@@ -43,19 +43,23 @@ export function createAuthService({
 
           // 1. Create the user.
           const user = await authRepository.createUser(
-            { name, email, passwordHash },
+            { name, 
+              email, 
+              passwordHash },
             client
           );
 
           // 2. Activate the gym module for the new user.
           await characterService.activateModule(
-            { userId: user.id, module: 'gym' },
+            { userId: user.id, 
+              module: 'gym' },
             client
           );
 
           // 3. Create the gym profile with the selected training focus.
           await gymService.createProfile(
-            { userId: user.id, trainingFocus },
+            { userId: user.id, 
+              trainingFocus },
             client
           );
 

@@ -1,4 +1,8 @@
-// "db" is optional and is passed straight to the repository. A use case that runs inside
+export function createCharacterService({ characterRepository }){
+    return {
+
+    }
+}// "db" is optional and is passed straight to the repository. A use case that runs inside
 // a transaction (for example registration) passes its transaction client here.
 export function createCharacterService({ characterRepository }) {
   return {

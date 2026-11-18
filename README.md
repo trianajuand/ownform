@@ -218,7 +218,7 @@ Invoke-RestMethod -Method Post -Uri http://localhost:3000/api/auth/register -Con
 
 Project documentation and technical decisions will be maintained alongside the code.
 
-- [Database Design](docs/decisions/002-database-design.md) — Database schema, relationships, normalization analysis and tested queries.
+- [002 Database design](docs/decisions/002-database-design.md) — Database schema, relationships, normalization analysis and tested queries.
 - [XP Rules](docs/decisions/xp-rules.md) — The rules the XP engine implements.
 - Architecture decision records, with their reasoning and consequences:
   - [001 Modular monolith](docs/decisions/001-architecture.md)
@@ -231,7 +231,7 @@ Project documentation and technical decisions will be maintained alongside the c
 The project will be developed incrementally, keeping the MVP scope focused before introducing additional modules and technologies.
 
 - [x] **Phase 0 — Preparation:** Repository setup, folder structure, ESLint, Prettier, initial README, and database design.
-- [ ] **Phase 1 — Core:** Authentication, database connection, and tested XP engine.
+- [ ] **Phase 1 — Core (in progress):** Authentication, database connection, and tested XP engine.
 - [ ] **Phase 2 — Gym Module:** Exercise catalog, workouts, sets, personal records, XP, and action log.
 - [ ] **Phase 3 — Frontend:** Login, character screen, workout registration, results, and history.
 - [ ] **Phase 4 — Polish and Deployment:** Demo mode, error handling, documentation, continuous integration, and public deployment.

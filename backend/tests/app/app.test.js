@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import request from 'supertest';
 import { createApp } from '../../src/app.js';
 
+const jwtSecret = 'test-secret-for-app-tests';
 // Fake pools: objects with a query function, so these tests need no Docker.
 const workingPool = { query: async () => ({ rows: [] }) };
 const brokenPool = {
@@ -13,7 +14,7 @@ const brokenPool = {
 
 describe('the app', () => {
   it('GET /api/health answers 200 and { status: "ok" } when the database answers', async () => {
-    const app = createApp({ pool: workingPool });
+    const app = createApp({ pool: workingPool, jwtSecret });
 
     const response = await request(app).get('/api/health');
 
@@ -22,7 +23,7 @@ describe('the app', () => {
   });
 
   it('answers 404 with a JSON error for an unknown route', async () => {
-    const app = createApp({ pool: workingPool });
+    const app = createApp({ pool: workingPool, jwtSecret });
 
     const response = await request(app).get('/api/does-not-exist');
 
@@ -32,7 +33,7 @@ describe('the app', () => {
 
   it('answers a clean 500 and hides the internal detail when the database fails', async (t) => {
     const logged = t.mock.method(console, 'error', () => {});
-    const app = createApp({ pool: brokenPool });
+    const app = createApp({ pool: brokenPool, jwtSecret });
 
     const response = await request(app).get('/api/health');
 
@@ -43,7 +44,7 @@ describe('the app', () => {
   });
 
   it('answers 400 when the request body is malformed JSON', async () => {
-    const app = createApp({ pool: workingPool });
+    const app = createApp({ pool: workingPool, jwtSecret });
 
     const response = await request(app)
       .post('/api/health')

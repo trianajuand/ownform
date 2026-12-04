@@ -4,7 +4,7 @@ import { createPool } from './db/connection.js';
 const port = Number(process.env.PORT ?? 3000);
 
 const pool = createPool(process.env.DATABASE_URL);
-const app = createApp({ pool });
+const app = createApp({ pool, jwtSecret: process.env.JWT_SECRET });
 
 const server = app.listen(port, () => {
   console.log(`Ownform API listening on http://localhost:${port}`);

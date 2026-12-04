@@ -10,7 +10,7 @@ import { errorHandler } from './middlewares/error-handler.js';
 
 // Builds the Express application and returns it.
 // It does NOT start a server: server.js does that.
-export function createApp({ pool }) {
+export function createApp({ pool, jwtSecret }) {
   const app = express();
 
   // Turns a JSON request body into a JavaScript object in req.body.
@@ -25,7 +25,8 @@ export function createApp({ pool }) {
   const auth = createAuthModule({
     pool,
     characterService: character.service,
-    gymService: gym.service
+    gymService: gym.service,
+    jwtSecret,
   });
 
   // Mount routes

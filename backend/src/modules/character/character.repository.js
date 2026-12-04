@@ -2,7 +2,6 @@
 
 export function createCharacterRepository({ pool }) {
   return {
-   
     async createStat({ userId, module }, db = pool) {
       const { rows } = await db.query(
         `INSERT INTO stats (user_id, module)

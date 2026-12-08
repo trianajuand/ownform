@@ -4,7 +4,7 @@
 
 Ownform is a personal development application that turns real-life actions into experience points (XP) and character progression. Inspired by RPG mechanics, it helps users track their growth, build habits, and visualize their progress across different areas of life.
 
-The long-term vision is to make Ownform a mobile application that becomes part of everyday life, making it easy to record actions and track personal progress anywhere. Development will start with a web-based MVP to establish the core functionality, validate the progression system, and build a solid technical foundation before moving toward a mobile experience.
+Ownform is a web application: a REST API and a web frontend that works in any browser, on desktop and on phones. There is no native mobile app in the plans (see [006 Web application only](docs/decisions/006-web-only.md)). Development starts with a web-based MVP to establish the core functionality, validate the progression system, and build a solid technical foundation. Later life areas are added to the same web application.
 
 ## Status
 
@@ -23,7 +23,7 @@ The project is planned around four modules:
 - **Style:** Develop personal style through clothing, outfits, color theory, and weather.
 - **Confidence:** Track challenges that involve stepping outside your comfort zone.
 
-The first version (MVP) focuses exclusively on the Gym module. The initial implementation will use web technologies, while the long-term goal is to evolve Ownform into a mobile application.
+The first version (MVP) focuses exclusively on the Gym module. The other modules are added later to the same web application.
 
 Ownform is also a portfolio project focused on building a maintainable backend, designing a REST API, working with relational databases, implementing authentication, and testing business logic.
 
@@ -38,7 +38,7 @@ The following checklist represents the planned scope for version 1.0. Items will
 - [ ] Action log that records every XP award and its source.
 - [ ] Character screen with statistics, progress bars, and recent activity.
 - [ ] Workout history and weekly XP chart.
-- [ ] Responsive, mobile-first web interface using HTML, CSS, and JavaScript.
+- [ ] Responsive web interface that works on desktop and on phone browsers, using HTML, CSS, and JavaScript.
 - [ ] Input validation, consistent error handling, and rate limiting.
 - [ ] Automated tests and API documentation.
 - [ ] Public deployment with a working demo.
@@ -83,7 +83,7 @@ Authentication uses a signed JWT stored in an httpOnly cookie. The `auth` module
 
 ```mermaid
 flowchart TD
-    A[Client: Web or Future Mobile App] -->|HTTPS / JSON| B[Express API]
+    A[Client: Web browser] -->|HTTPS / JSON| B[Express API]
 
     B --> C[Routes]
     C --> D[Controllers]
@@ -248,6 +248,7 @@ Project documentation and technical decisions will be maintained alongside the c
   - [003 ES modules](docs/decisions/003-es-modules.md)
   - [004 PostgreSQL with Docker](docs/decisions/004-postgresql.md)
   - [005 Project structure and module conventions](docs/decisions/005-project-structure.md)
+  - [006 Web application only](docs/decisions/006-web-only.md)
 
 ## Roadmap
 
@@ -262,7 +263,7 @@ The project will be developed incrementally, keeping the MVP scope focused befor
 - [ ] **Phase 6 — TypeScript:** Migrate the backend, starting with the XP engine.
 - [ ] **Phase 7 — React:** Rebuild the frontend on top of the existing API.
 - [ ] **Phase 8 — Style and Confidence:** Add the Style and Confidence modules.
-- [ ] **Phase 9 — Extras:** Intelligent progression, balance between life areas, and a potential progressive web app (PWA).
+- [ ] **Phase 9 — Extras:** Intelligent progression and balance between life areas.
 
 The estimated development time for the initial MVP is 8–11 weeks. Later phases will depend on the project's progress and priorities.
 

@@ -100,7 +100,7 @@ Bodyweight example: pull-ups with no added weight, first time 8 reps (baseline).
 - If a workout would take the day above 150 XP, only the XP needed to reach the cap is awarded, and each action records the amount actually awarded.
 - Once the cap is reached, the workout is saved but no action is created, and the response says no more XP was earned that day.
 - When the cap cuts a workout's XP, the concepts are awarded in this order: base and sets, then records, then the weekly streak, then the five-day bonus.
-- Workouts are meant to be recorded in real time, first on the web and later in the mobile app. The 4-hour window starts when the workout starts.
+- Workouts are meant to be recorded in real time on the web. The 4-hour window starts when the workout starts.
 - To start logging a workout, the user enters the start time (the client sends it). The end time is calculated from the start time.
 - Cheating is not a design concern: the value of the app is the user's own real progress. The cap, the sessions per day and the 4-hour window guide the user, and they are not a security barrier.
 

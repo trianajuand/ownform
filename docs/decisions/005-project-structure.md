@@ -109,7 +109,7 @@ Authentication was built after the registration transaction. The rules:
 7. **Logout only clears the cookie.** The server cannot revoke a signed token before it expires (7 days). This is accepted for the MVP.
 8. **Errors.** `UNAUTHORIZED` is answered with 401 through `STATUS_BY_CODE`, with the same error shape as every other error. A missing token and an invalid token are both 401.
 
-Still open: the demo user is read-only through a `requireNotDemo` middleware that reads `req.user.role` (next step), and how a mobile app authenticates (an httpOnly cookie suits a browser, while native apps usually keep a token in secure storage) will be recorded in decision 006.
+Still open: the demo user is read-only through a `requireNotDemo` middleware that reads `req.user.role` (next step). The cookie is the only way to authenticate, because Ownform stays a web application (decision [006](006-web-only.md)), so no second mechanism for native apps is needed.
 
 ## Alternatives considered
 
@@ -225,4 +225,4 @@ Accepted. Date: 2026-11-02. It refines [001 Modular monolith](001-architecture.m
 
 Amended on 2026-11-09: the `character` and `gym` modules and the registration transaction were built, so the two items that were "decided later" about transactions are now decided (sections "Transactions and the `db` argument" and convention 7). The schema file is named `<name>.schema.js`, as in the auth module.
 
-Amended on 2026-12-08: authentication was built (token manager, cookie, `authenticate`, `GET /api/auth/me` and logout), so the item that was "decided later" is now decided (section "Authentication and the authenticated user", convention 9 and alternatives 7 to 9).
+Amended on 2026-12-08: authentication was built (token manager, cookie, `authenticate`, `GET /api/auth/me` and logout), so the item that was "decided later" is now decided (section "Authentication and the authenticated user", convention 9 and alternatives 7 to 9). The note about mobile authentication was replaced by a reference to [006 Web application only](006-web-only.md).

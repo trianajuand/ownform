@@ -18,6 +18,18 @@ export function createAuthRepository({ pool }) {
       return rows[0] ?? null;
     },
 
+    // Returns the user with this id WITHOUT the password hash, or null if there is none.
+    async findById(id, db = pool) {
+      const { rows } = await db.query(
+        `SELECT id, name, email, role
+         FROM users
+         WHERE id = $1`,
+        [id],
+      );
+
+      return rows[0] ?? null;
+    },
+
     // Inserts a user and returns it WITHOUT the password hash.
     // The database fills in id, role and created_at by itself.
     async createUser({ name, email, passwordHash }, db = pool) {

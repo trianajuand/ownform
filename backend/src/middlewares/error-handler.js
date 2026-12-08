@@ -6,6 +6,7 @@ import { AppError } from '../core/errors.js';
 const STATUS_BY_CODE = {
   VALIDATION_ERROR: 400,
   INVALID_CREDENTIALS: 401,
+  UNAUTHORIZED: 401,
   EMAIL_TAKEN: 409,
 };
 

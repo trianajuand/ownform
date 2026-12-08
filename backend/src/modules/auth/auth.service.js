@@ -37,6 +37,19 @@ export function createAuthService({
       return { user, token };
     },
 
+    // Returns the user of a valid token (without the password hash).
+    // The token only says who the user WAS when it was issued, so we read the database again:
+    // if the user was deleted since then, the token is no longer good.
+    async getCurrentUser(id) {
+      const user = await authRepository.findById(id);
+
+      if (!user) {
+        throw new AppError('UNAUTHORIZED', 'Invalid or expired token');
+      }
+
+      return user;
+    },
+
     // Creates a user, activates the gym module and creates their gym profile.
     async register({ name, email, password, trainingFocus }) {
       const passwordHash = await bcrypt.hash(password, BCRYPT_ROUNDS);

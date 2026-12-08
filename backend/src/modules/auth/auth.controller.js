@@ -21,8 +21,22 @@ export function createAuthController({ authService }) {
     return res.status(200).json({ user });
   };
 
+  // authenticate already checked the cookie and left { id, role } in req.user.
+  const me = async (req, res) => {
+    const user = await authService.getCurrentUser(req.user.id);
+    return res.json({ user });
+  };
+
+  // Clears the cookie. The options must match the ones used to create it.
+  const logout = async (req, res) => {
+    res.clearCookie('token', COOKIE_OPTIONS);
+    return res.status(204).end();
+  };
+
   return {
     register,
     login,
+    me,
+    logout,
   };
 }

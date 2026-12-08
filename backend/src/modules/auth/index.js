@@ -4,6 +4,7 @@ import { createAuthController } from './auth.controller.js';
 import { createAuthRouter } from './auth.routes.js';
 import { createTokenManager } from './auth.tokens.js';
 
+import { createAuthenticate } from '../../middlewares/authenticate.js';
 import { withTransaction } from '../../db/transaction.js';
 
 export function createAuthModule({ pool, characterService, gymService, jwtSecret }) {
@@ -20,7 +21,11 @@ export function createAuthModule({ pool, characterService, gymService, jwtSecret
   });
   const authController = createAuthController({ authService });
 
+  // Other modules receive this function from app.js to protect their own routes.
+  const authenticate = createAuthenticate({ verifyToken: tokenManager.verify });
+
   return {
-    router: createAuthRouter({ authController }),
+    router: createAuthRouter({ authController, authenticate }),
+    authenticate,
   };
 }

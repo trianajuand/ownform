@@ -1,4 +1,5 @@
 import express from 'express';
+import cookieParser from 'cookie-parser';
 
 import { createHealthModule } from './modules/health/index.js';
 import { createAuthModule } from './modules/auth/index.js';
@@ -15,6 +16,10 @@ export function createApp({ pool, jwtSecret }) {
 
   // Turns a JSON request body into a JavaScript object in req.body.
   app.use(express.json());
+
+  // Reads the Cookie header and fills req.cookies (the authenticate middleware needs it).
+  // It goes before the routers, because middlewares run in the order they are registered.
+  app.use(cookieParser());
 
   // Create modules
   const health = createHealthModule({ pool });

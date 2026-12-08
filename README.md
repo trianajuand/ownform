@@ -8,7 +8,7 @@ The long-term vision is to make Ownform a mobile application that becomes part o
 
 ## Status
 
-**Currently under development.** Phase 0 (setup and design) is complete. Phase 1 (core) is in progress: the XP engine, the PostgreSQL connection with its migration runner, the Express app skeleton, and user registration and login are done. Registration creates the user, its gym stats row and its gym profile in one database transaction. There is no token yet, so login only checks the credentials. The JWT token, the cookie and the `authenticate` middleware are next.
+**Currently under development.** Phase 0 (setup and design) is complete. Phase 1 (core) is in progress: the XP engine, the PostgreSQL connection with its migration runner, the Express app skeleton, and user registration and login are done. Registration creates the user, its gym stats row and its gym profile in one database transaction. Authentication is done too: register and login return a JWT in an httpOnly cookie, the `authenticate` middleware protects routes, and `GET /api/auth/me` and `POST /api/auth/logout` exist. Next: the read-only demo mode, security headers and rate limiting, which close Phase 1.
 
 See the [Roadmap](#roadmap) for the planned development phases.
 
@@ -31,7 +31,7 @@ Ownform is also a portfolio project focused on building a maintainable backend, 
 
 The following checklist represents the planned scope for version 1.0. Items will be checked as they are implemented and tested.
 
-- [ ] User registration and login with hashed passwords and JWT authentication.
+- [x] User registration and login with hashed passwords and JWT authentication.
 - [ ] Read-only demo mode with sample data.
 - [ ] Gym module with an exercise catalog, workout registration, sets, and personal-record detection.
 - [x] XP and level engine with configurable rules and automated tests.
@@ -58,7 +58,8 @@ The project will introduce technologies incrementally. The table below distingui
 | Local development | Docker Compose | Already in the repository |
 | Input validation | Zod | Already in the repository |
 | Password hashing | bcrypt | Already in the repository |
-| Authentication | JWT | Planned |
+| Authentication | JWT (`jsonwebtoken`) in an httpOnly cookie | Already in the repository |
+| Cookie parsing | `cookie-parser` | Already in the repository |
 | Testing | `node:test` and supertest | Already in the repository |
 | Continuous integration | GitHub Actions | Planned |
 | Backend language | TypeScript | Planned for a later phase |
@@ -75,6 +76,8 @@ The XP engine is pure domain logic. It calculates XP, levels, personal records, 
 PostgreSQL is the database. It runs in a Docker container for local development, and the SQL lives in numbered migration files applied by a small migration runner.
 
 A use case that touches several modules, such as registration, runs in one database transaction. The service that starts the use case opens the transaction and passes the same database client to the services of the other modules (see [005 Project structure](docs/decisions/005-project-structure.md)).
+
+Authentication uses a signed JWT stored in an httpOnly cookie. The `auth` module creates and checks the token, and exposes the `authenticate` middleware that other modules use to protect their routes. The same decision record explains how the authenticated user reaches the services.
 
 ### High-level architecture
 
@@ -112,10 +115,10 @@ ownform/
 │   │   ├── config/                 # XP rules configuration
 │   │   ├── core/                   # pure logic: AppError and the XP engine (xp-engine/)
 │   │   ├── db/                     # connection, migration runner, transaction helper, migrations/
-│   │   ├── middlewares/            # not-found, error handler, request validation (more planned)
+│   │   ├── middlewares/            # not-found, error handler, request validation, authenticate (more planned)
 │   │   └── modules/
 │   │       ├── health/             # routes, controller, service, repository
-│   │       ├── auth/               # register and login (routes, controller, service, repository, schema)
+│   │       ├── auth/               # register, login, me and logout (routes, controller, service, repository, schema, tokens)
 │   │       ├── character/          # stats table: activates a module for a user (no routes yet)
 │   │       └── gym/                # gym profile (no routes yet, workouts planned)
 │   └── tests/                      # mirrors src/, plus helpers/
@@ -149,7 +152,7 @@ cd ownform/backend
 npm install
 ```
 
-Create your local environment file, then open `.env` and replace `CHANGE_ME` with a password of your choice (in both places where it appears). `.env` is not committed:
+Create your local environment file. `.env` is not committed:
 
 ```bash
 # macOS / Linux / Git Bash
@@ -159,7 +162,16 @@ cp .env.example .env
 Copy-Item .env.example .env
 ```
 
-The password must be the same in `POSTGRES_PASSWORD` and in `DATABASE_URL`. Use only letters, numbers and `_`, because characters such as `@`, `:` or `/` break the URL.
+Then open `.env` and fill in three values (replace every `CHANGE_ME`):
+
+- `POSTGRES_PASSWORD` and the password inside `DATABASE_URL`: a password of your choice. It must be the same in both places. Use only letters, numbers and `_`, because characters such as `@`, `:` or `/` break the URL.
+- `JWT_SECRET`: a long random text that signs the login tokens. Generate one with this command and paste the result:
+
+```bash
+node -p "require('node:crypto').randomBytes(48).toString('hex')"
+```
+
+Never share `JWT_SECRET` or reuse it in a deployed environment. Anyone who knows it can create valid tokens.
 
 ### Database
 
@@ -203,15 +215,26 @@ Then open `http://localhost:3000/api/health`. It answers `{"status":"ok"}` when 
 | Method and path | Body | Success | Errors |
 |---|---|---|---|
 | `GET /api/health` | none | `200` `{ "status": "ok" }` | `500` when the database fails |
-| `POST /api/auth/register` | `name`, `email`, `password`, `trainingFocus` (`strength` or `hypertrophy`) | `201` `{ "user": { id, name, email, role } }` | `400` `VALIDATION_ERROR`, `409` `EMAIL_TAKEN` |
-| `POST /api/auth/login` | `email`, `password` | `200` `{ "user": { id, name, email, role } }` | `400` `VALIDATION_ERROR`, `401` `INVALID_CREDENTIALS` |
+| `POST /api/auth/register` | `name`, `email`, `password`, `trainingFocus` (`strength` or `hypertrophy`) | `201` `{ "user": { id, name, email, role } }` and the `token` cookie | `400` `VALIDATION_ERROR`, `409` `EMAIL_TAKEN` |
+| `POST /api/auth/login` | `email`, `password` | `200` `{ "user": { id, name, email, role } }` and the `token` cookie | `400` `VALIDATION_ERROR`, `401` `INVALID_CREDENTIALS` |
+| `GET /api/auth/me` | none (needs the `token` cookie) | `200` `{ "user": { id, name, email, role } }` | `401` `UNAUTHORIZED` |
+| `POST /api/auth/logout` | none | `204` with no body, and the `token` cookie is cleared | none |
 
-Every error answers with the same shape: `{ "error": { "code": "...", "message": "..." } }`, plus `details` (the invalid fields) for validation errors. Authentication tokens are not implemented yet, so login only checks the credentials.
+Every error answers with the same shape: `{ "error": { "code": "...", "message": "..." } }`, plus `details` (the invalid fields) for validation errors.
 
-Example with PowerShell:
+Authentication: register and login set a cookie named `token` with a JWT that is valid for 7 days. The cookie is `HttpOnly` and `SameSite=Lax` (and `Secure` in production), and the token is never in the response body. Routes that need a logged-in user read that cookie. Logout only clears the cookie; the token itself cannot be revoked before it expires.
+
+Example with PowerShell. `-SessionVariable` and `-WebSession` keep the cookie between requests:
 
 ```powershell
-Invoke-RestMethod -Method Post -Uri http://localhost:3000/api/auth/register -ContentType 'application/json' -Body '{"name":"Test","email":"test@example.com","password":"secret123","trainingFocus":"strength"}'
+# Register (it also logs in) and keep the cookie in $session
+Invoke-RestMethod -Method Post -Uri http://localhost:3000/api/auth/register -ContentType 'application/json' -Body '{"name":"Test","email":"test@example.com","password":"secret123","trainingFocus":"strength"}' -SessionVariable session
+
+# Ask who you are, using the cookie
+Invoke-RestMethod -Uri http://localhost:3000/api/auth/me -WebSession $session
+
+# Log out (answers 204 with no body)
+Invoke-WebRequest -Method Post -Uri http://localhost:3000/api/auth/logout -WebSession $session
 ```
 
 ## Documentation

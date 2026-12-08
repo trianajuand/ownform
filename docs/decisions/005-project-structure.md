@@ -21,10 +21,10 @@ backend/src/
 │   ├── errors.js     AppError, the error our own code throws on purpose
 │   └── xp-engine/    levels.js, rules.js
 ├── db/               connection, migration runner, transaction helper, migrations/
-├── middlewares/      shared HTTP middlewares (not-found, error-handler, validate, later authenticate)
+├── middlewares/      shared HTTP middlewares (not-found, error-handler, validate, authenticate)
 └── modules/
     ├── health/       the reference module (the pattern every module follows)
-    ├── auth/         register and login
+    ├── auth/         register, login, me and logout
     ├── character/    the stats table: activates a module for a user (no routes yet)
     └── gym/          the gym profile (no routes yet)
 
@@ -44,13 +44,15 @@ backend/tests/        mirrors src/: app/, core/, db/, middlewares/, modules/<nam
 
 A module that no endpoint calls yet (`character`, `gym`) has no routes, no controller and no schema. It has a repository, a service and an `index.js` that exposes `{ service }`. The design only builds what exists.
 
+A module can have extra files for pieces that only it uses. `auth` has `auth.tokens.js`, the only file that imports `jsonwebtoken` (see "Authentication and the authenticated user").
+
 ### Who may use whom
 
 | Location | May use | Must not use |
 |---|---|---|
 | `core/` | Other files of `core/` | Express, `pg`, `db/`, `modules/`, `middlewares/` |
 | `db/` | `pg` and Node | `modules/`, Express |
-| Routes | Express `Router`, the controller they receive | Services, repositories, SQL |
+| Routes | Express `Router`, the controller they receive, the middlewares (`validate`, and the `authenticate` function they receive) | Services, repositories, SQL |
 | Controller | The service it receives | Repositories, the pool, SQL |
 | Service | The repository it receives, `core/`, the services of other modules that it receives (they come from the other module's `index.js`) | Express, SQL, `pg`, the pool |
 | Repository | The pool or transaction client it receives | Express, services |
@@ -70,6 +72,7 @@ Each layer calls only the layer directly below it: routes, then controller, then
 6. **Tests mirror the source tree:** `src/modules/auth/auth.service.js` is tested in `tests/modules/auth/auth.service.test.js`.
 7. **Dependencies between modules are injected from `app.js`.** `app.js` creates every module and gives each one the services it needs from the others: `createAuthModule({ pool, characterService: character.service, gymService: gym.service })`. A module never imports another module's files.
 8. **The `db` argument.** Every repository method takes its data first and an optional last argument `db`, which defaults to the pool: `createStat({ userId, module }, db = pool)`. The services that other modules call also accept an optional `db` and pass it unchanged to the repository. See the next section.
+9. **Protected routes.** A module that needs a logged-in user receives `authenticate` from `app.js` (convention 7) and puts it in its routes before the controller function: `router.get('/me', authenticate, controller.me)`. It never imports anything from `auth`. See "Authentication and the authenticated user".
 
 ### Transactions and the `db` argument
 
@@ -93,9 +96,20 @@ A use case that must save rows in several tables, possibly of several modules, s
 3. In `app.js`, create the module, mount its router if it has one, and inject its service into the modules that use it.
 4. Add its tests under `tests/modules/<name>/`.
 
-### Decided later
+### Authentication and the authenticated user
 
-- **Authentication.** How the `authenticate` middleware receives the function that verifies the token, and how the authenticated user reaches the services, will be recorded when the token is built.
+Authentication was built after the registration transaction. The rules:
+
+1. **Creating and checking tokens lives in one file.** `modules/auth/auth.tokens.js` exports `createTokenManager({ secret, expiresIn })`, which returns `{ sign, verify }`. It is the only file that imports `jsonwebtoken`. `sign({ id, role })` returns a signed token (HS256). `verify(token)` returns `{ id, role }`, or throws `AppError('UNAUTHORIZED')` for any invalid token (expired, malformed, wrong secret, wrong algorithm). The secret comes from `JWT_SECRET`: `server.js` reads it and passes it as `jwtSecret` to `createApp`, and `auth/index.js` creates the token manager with it.
+2. **The service creates the token and the controller sets the cookie.** `register` and `login` return `{ user, token }` from the service (`register` signs after the transaction commits). The controller stores the token in a cookie named `token` (httpOnly, SameSite=Lax, Secure in production, 7 days, the same duration as the token) and answers only `{ user }`. The service stays free of Express, and the controller is the only place that knows about cookies.
+3. **`authenticate` is a shared middleware that receives the verify function.** `middlewares/authenticate.js` exports `createAuthenticate({ verifyToken })`. The middleware it returns reads `req.cookies.token`, throws `UNAUTHORIZED` if there is none, and otherwise sets `req.user = verifyToken(token)`, which is `{ id, role }`. It needs `cookie-parser`, registered in `app.js` after `express.json()` and before the routers.
+4. **`auth` exposes `authenticate`, and `app.js` hands it to the modules that need it.** `createAuthModule` builds it with `createAuthenticate({ verifyToken: tokenManager.verify })` and returns `{ router, authenticate }`. When another module gets protected routes, `app.js` passes it in (for example `createGymModule({ pool, authenticate: auth.authenticate })`) and the module uses it in its routes. No module imports files of `auth`, so convention 7 and the "Who may use whom" table still hold.
+5. **The authenticated user reaches the services as an argument.** `authenticate` leaves `{ id, role }` in `req.user`. The controller reads `req.user.id` and passes it to the service as plain data (`authService.getCurrentUser(req.user.id)`). Services never receive `req`, so they stay free of Express (decision 001).
+6. **`req.user` is not proof that the user still exists.** The token only says who the user was when it was issued. `GET /api/auth/me` reads the user again with `findById` and answers `UNAUTHORIZED` if the row is gone. Any use case that must be sure the user exists does the same.
+7. **Logout only clears the cookie.** The server cannot revoke a signed token before it expires (7 days). This is accepted for the MVP.
+8. **Errors.** `UNAUTHORIZED` is answered with 401 through `STATUS_BY_CODE`, with the same error shape as every other error. A missing token and an invalid token are both 401.
+
+Still open: the demo user is read-only through a `requireNotDemo` middleware that reads `req.user.role` (next step), and how a mobile app authenticates (an httpOnly cookie suits a browser, while native apps usually keep a token in secure storage) will be recorded in decision 006.
 
 ## Alternatives considered
 
@@ -156,6 +170,33 @@ A use case that must save rows in several tables, possibly of several modules, s
 **Disadvantages and trade-offs**
 - It breaks the rule that a module writes only its own tables, and `auth` would depend on the tables of `character` and `gym`.
 
+### 7. `authenticate` receives the verify function by injection: selected
+
+**Advantages**
+- The middleware does not import `jsonwebtoken` or any file of a module, so the rule "`middlewares/` must not use internals of a module" holds.
+- Tests can pass a fake `verifyToken`.
+- It is the same pattern as the rest of the project.
+
+**Disadvantages and trade-offs**
+- One more thing to wire: `auth` has to expose it and `app.js` has to hand it to the modules that need it.
+
+### 8. `authenticate` imports `auth.tokens.js` directly: rejected
+
+**Advantages**
+- No wiring.
+
+**Disadvantages and trade-offs**
+- A shared middleware would use a file inside a module, which breaks the rule above.
+- The middleware would need to get the secret from somewhere on its own.
+
+### 9. Each module builds its own `authenticate`: rejected
+
+**Advantages**
+- A module would not depend on `auth` to protect its routes.
+
+**Disadvantages and trade-offs**
+- Every module would need the secret and its own copy of the token logic, so changing how tokens work would mean changing several places.
+
 ## Consequences
 
 **Positive**
@@ -163,19 +204,25 @@ A use case that must save rows in several tables, possibly of several modules, s
 - Business logic can be tested without HTTP, and HTTP can be tested with fake services or a fake pool.
 - The rules in "Who may use whom" can later be checked automatically with ESLint rules.
 - Registration is atomic: a user exists with its `stats` row and its gym profile, or it does not exist at all.
+- A protected route is one line (`authenticate` before the controller function), and the token library can be replaced by changing only `auth.tokens.js`.
 
 **Negative and risks**
 - Boilerplate: the wiring in each `index.js` repeats a pattern.
 - Without an automatic check, a rule can be broken by mistake. Code review and, later, lint rules are the protection.
 - A call without the client inside a transaction fails silently: nothing reports it, and the row is simply not rolled back. Code review is the protection. A test that forces a failure in the last step and checks that no row was left behind would detect it, but the auth module has no permanent tests yet.
+- A route that forgets `authenticate` is public, and nothing reports it. Code review is the protection. A test per protected route that expects 401 without a cookie would detect it.
+- A token cannot be revoked by the server before it expires, so logout only clears the cookie in the browser (rule 7 of "Authentication and the authenticated user").
 
 **Guidance**
 - When a rule seems to get in the way, change the design or write a new decision record. Do not skip the rule.
 - Keep `health` as the model: copy its shape for new modules.
 - Every method that can run inside a transaction takes `db` as its last argument.
+- Every protected route puts `authenticate` before its controller function.
 
 ## Status
 
 Accepted. Date: 2026-11-02. It refines [001 Modular monolith](001-architecture.md).
 
 Amended on 2026-11-09: the `character` and `gym` modules and the registration transaction were built, so the two items that were "decided later" about transactions are now decided (sections "Transactions and the `db` argument" and convention 7). The schema file is named `<name>.schema.js`, as in the auth module.
+
+Amended on 2026-12-08: authentication was built (token manager, cookie, `authenticate`, `GET /api/auth/me` and logout), so the item that was "decided later" is now decided (section "Authentication and the authenticated user", convention 9 and alternatives 7 to 9).

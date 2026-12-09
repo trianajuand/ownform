@@ -1,7 +1,8 @@
 001. Modular monolith
 ## Context
 
-Ownform is a web application The web application is the initial version, but the long-term product vision is for the mobile application to become the primary way users interact with own form, that turns personal development into an RPG-style system. Users record real-life activities, starting with workouts, and receive experience points (XP) that increase their character's stats and levels. The initial release (MVP) focuses on the Gym module, while future phases are expected to introduce Books, Style and Appearance, and Confidence modules.
+Ownform is a web application that turns personal development into an RPG-style system. Users record real-life activities, starting with workouts, and receive experience points (XP) that increase their character's stats and levels. The initial release (MVP) focuses on the Gym module, while future phases are expected to introduce Books, Style and Appearance, and Confidence modules. Ownform stays a web application, with no native mobile app planned (see decision 006).
+
 The project is developed by a single developer and has two complementary goals: deliver a useful personal-development tool and demonstrate backend engineering skills in a public portfolio. The architecture must therefore support incremental development, clear separation of responsibilities, automated testing, and future extension without introducing unnecessary operational complexity.
 The initial technology stack is Node.js and Express, with a REST API and a relational database. The backend is expected to separate routes, controllers, services, and repositories. Domain logic—particularly XP calculation, level progression, and XP limits—must remain independent of HTTP and database concerns. Database access is isolated so the initial SQLite implementation can potentially be replaced by PostgreSQL later.
 The application is expected to grow by adding life-area modules over time. These modules should share common capabilities, such as the XP engine, without requiring changes to unrelated modules or rewrites of the core. At the same time, the MVP does not require independently deployed services, distributed communication, or the operational infrastructure associated with a microservices system.
@@ -93,3 +94,5 @@ Mitigations and implementation guidance
 Accepted. The modular monolith is the chosen architecture for the initial Ownform implementation. This decision does not prohibit future architectural changes; it establishes the simplest structure that meets the known requirements while preserving clear internal boundaries.
 
 Amended on 2026-10-28 by [004 PostgreSQL with Docker](004-postgresql.md): the initial database is PostgreSQL, not SQLite. The mentions of SQLite above are kept as they were written when this decision was made. The decision itself (a modular monolith with layers and persistence isolation) is unchanged.
+
+Amended on 2026-12-08 by [006 Web application only](006-web-only.md): Ownform stays a web application and no mobile app is planned. The context above was updated to say so.

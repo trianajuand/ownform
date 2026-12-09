@@ -242,4 +242,3 @@ Amended on 2026-11-09: the `character` and `gym` modules and the registration tr
 
 Amended on 2026-12-08: authentication was built (token manager, cookie, `authenticate`, `GET /api/auth/me` and logout), so the item that was "decided later" is now decided (section "Authentication and the authenticated user", convention 9 and alternatives 7 to 9). The note about mobile authentication was replaced by a reference to [006 Web application only](006-web-only.md).
 
-Amended on 2026-12-09: security headers, rate limiting and the read-only demo account were built (section "Security middlewares and the demo account", and the last sentence of convention 9).

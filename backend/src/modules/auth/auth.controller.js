@@ -21,6 +21,12 @@ export function createAuthController({ authService }) {
     return res.status(200).json({ user });
   };
 
+  const demo = async (req, res) => {
+    const { user, token } = await authService.demo();
+    res.cookie('token', token, COOKIE_OPTIONS);
+    return res.status(200).json({ user });
+  };
+
   // authenticate already checked the cookie and left { id, role } in req.user.
   const me = async (req, res) => {
     const user = await authService.getCurrentUser(req.user.id);
@@ -36,6 +42,7 @@ export function createAuthController({ authService }) {
   return {
     register,
     login,
+    demo,
     me,
     logout,
   };

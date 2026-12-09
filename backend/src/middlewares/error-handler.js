@@ -7,7 +7,10 @@ const STATUS_BY_CODE = {
   VALIDATION_ERROR: 400,
   INVALID_CREDENTIALS: 401,
   UNAUTHORIZED: 401,
+  FORBIDDEN: 403,
   EMAIL_TAKEN: 409,
+  TOO_MANY_REQUESTS: 429,
+  DEMO_UNAVAILABLE: 503,
 };
 
 // Central error handler. Express recognizes it by its FOUR parameters.

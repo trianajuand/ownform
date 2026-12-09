@@ -8,7 +8,7 @@ Ownform is a web application: a REST API and a web frontend that works in any br
 
 ## Status
 
-**Currently under development.** Phase 0 (setup and design) is complete. Phase 1 (core) is in progress: the XP engine, the PostgreSQL connection with its migration runner, the Express app skeleton, and user registration and login are done. Registration creates the user, its gym stats row and its gym profile in one database transaction. Authentication is done too: register and login return a JWT in an httpOnly cookie, the `authenticate` middleware protects routes, and `GET /api/auth/me` and `POST /api/auth/logout` exist. Next: the read-only demo mode, security headers and rate limiting, which close Phase 1.
+**Currently under development.** Phase 0 (setup and design) and Phase 1 (core) are complete: the XP engine, the PostgreSQL connection with its migration runner, the Express app skeleton, registration and login with a JWT in an httpOnly cookie, the `authenticate` middleware, security headers, rate limiting and a read-only demo account. Registration creates the user, its gym stats row and its gym profile in one database transaction. Next is Phase 2: the Gym module.
 
 See the [Roadmap](#roadmap) for the planned development phases.
 
@@ -60,6 +60,8 @@ The project will introduce technologies incrementally. The table below distingui
 | Password hashing | bcrypt | Already in the repository |
 | Authentication | JWT (`jsonwebtoken`) in an httpOnly cookie | Already in the repository |
 | Cookie parsing | `cookie-parser` | Already in the repository |
+| Security headers | `helmet` | Already in the repository |
+| Rate limiting | `express-rate-limit` | Already in the repository |
 | Testing | `node:test` and supertest | Already in the repository |
 | Continuous integration | GitHub Actions | Planned |
 | Backend language | TypeScript | Planned for a later phase |
@@ -78,6 +80,8 @@ PostgreSQL is the database. It runs in a Docker container for local development,
 A use case that touches several modules, such as registration, runs in one database transaction. The service that starts the use case opens the transaction and passes the same database client to the services of the other modules (see [005 Project structure](docs/decisions/005-project-structure.md)).
 
 Authentication uses a signed JWT stored in an httpOnly cookie. The `auth` module creates and checks the token, and exposes the `authenticate` middleware that other modules use to protect their routes. The same decision record explains how the authenticated user reaches the services.
+
+The API is protected with security headers (`helmet`) and rate limiting. There is a read-only demo account: anyone can start a demo session without registering, and a middleware (`requireNotDemo`) will stop that account from changing data on every route that writes.
 
 ### High-level architecture
 
@@ -114,11 +118,11 @@ ownform/
 │   │   ├── server.js               # starts the HTTP server
 │   │   ├── config/                 # XP rules configuration
 │   │   ├── core/                   # pure logic: AppError and the XP engine (xp-engine/)
-│   │   ├── db/                     # connection, migration runner, transaction helper, migrations/
-│   │   ├── middlewares/            # not-found, error handler, request validation, authenticate (more planned)
+│   │   ├── db/                     # connection, migration runner, transaction helper, demo seed, migrations/
+│   │   ├── middlewares/            # not-found, error handler, validation, authenticate, rate limits, requireNotDemo
 │   │   └── modules/
 │   │       ├── health/             # routes, controller, service, repository
-│   │       ├── auth/               # register, login, me and logout (routes, controller, service, repository, schema, tokens)
+│   │       ├── auth/               # register, login, demo, me and logout (routes, controller, service, repository, schema, tokens)
 │   │       ├── character/          # stats table: activates a module for a user (no routes yet)
 │   │       └── gym/                # gym profile (no routes yet, workouts planned)
 │   └── tests/                      # mirrors src/, plus helpers/
@@ -180,7 +184,10 @@ Start PostgreSQL in Docker (the first run downloads the image), then create the 
 ```bash
 npm run db:up
 npm run migrate
+npm run seed:demo
 ```
+
+`npm run seed:demo` creates the read-only demo user. It is safe to run twice, and without it `POST /api/auth/demo` answers `503`.
 
 Other database commands:
 
@@ -188,7 +195,7 @@ Other database commands:
 |---|---|
 | `npm run db:down` | Stops the container. The data is kept. |
 | `npm run db:psql` | Opens a PostgreSQL console inside the container. |
-| `npm run db:reset` | Deletes ALL local data, starts a fresh database and applies the migrations. |
+| `npm run db:reset` | Deletes ALL local data, starts a fresh database and applies the migrations. Run `npm run seed:demo` again afterwards. |
 
 ### Tests and code quality
 
@@ -217,12 +224,17 @@ Then open `http://localhost:3000/api/health`. It answers `{"status":"ok"}` when 
 | `GET /api/health` | none | `200` `{ "status": "ok" }` | `500` when the database fails |
 | `POST /api/auth/register` | `name`, `email`, `password`, `trainingFocus` (`strength` or `hypertrophy`) | `201` `{ "user": { id, name, email, role } }` and the `token` cookie | `400` `VALIDATION_ERROR`, `409` `EMAIL_TAKEN` |
 | `POST /api/auth/login` | `email`, `password` | `200` `{ "user": { id, name, email, role } }` and the `token` cookie | `400` `VALIDATION_ERROR`, `401` `INVALID_CREDENTIALS` |
+| `POST /api/auth/demo` | none | `200` `{ "user": { id, name, email, role } }` (role `demo`) and the `token` cookie | `503` `DEMO_UNAVAILABLE` when the demo user was not created |
 | `GET /api/auth/me` | none (needs the `token` cookie) | `200` `{ "user": { id, name, email, role } }` | `401` `UNAUTHORIZED` |
 | `POST /api/auth/logout` | none | `204` with no body, and the `token` cookie is cleared | none |
 
 Every error answers with the same shape: `{ "error": { "code": "...", "message": "..." } }`, plus `details` (the invalid fields) for validation errors.
 
-Authentication: register and login set a cookie named `token` with a JWT that is valid for 7 days. The cookie is `HttpOnly` and `SameSite=Lax` (and `Secure` in production), and the token is never in the response body. Routes that need a logged-in user read that cookie. Logout only clears the cookie; the token itself cannot be revoked before it expires.
+Authentication: register, login and demo set a cookie named `token` with a JWT that is valid for 7 days. The cookie is `HttpOnly` and `SameSite=Lax` (and `Secure` in production), and the token is never in the response body. Routes that need a logged-in user read that cookie. Logout only clears the cookie; the token itself cannot be revoked before it expires.
+
+Rate limits: every endpoint answers `429` `TOO_MANY_REQUESTS` (same error shape) when one IP address sends too many requests in 15 minutes. The whole API allows 300 requests, and `register`, `login` and `demo` share a stricter limit of 10. The counters live in the memory of the server, so they restart with it.
+
+Demo account: `POST /api/auth/demo` starts a session as a user with the role `demo`. There is no password for it. The routes that change data (the Gym module, in the next phase) will answer `403` `FORBIDDEN` to this role. The demo user has no sample workouts yet, because workouts do not exist until Phase 2.
 
 Example with PowerShell. `-SessionVariable` and `-WebSession` keep the cookie between requests:
 
@@ -235,6 +247,9 @@ Invoke-RestMethod -Uri http://localhost:3000/api/auth/me -WebSession $session
 
 # Log out (answers 204 with no body)
 Invoke-WebRequest -Method Post -Uri http://localhost:3000/api/auth/logout -WebSession $session
+
+# Start the demo session (needs npm run seed:demo first)
+Invoke-RestMethod -Method Post -Uri http://localhost:3000/api/auth/demo -SessionVariable demo
 ```
 
 ## Documentation
@@ -255,7 +270,7 @@ Project documentation and technical decisions will be maintained alongside the c
 The project will be developed incrementally, keeping the MVP scope focused before introducing additional modules and technologies.
 
 - [x] **Phase 0 — Preparation:** Repository setup, folder structure, ESLint, Prettier, initial README, and database design.
-- [ ] **Phase 1 — Core (in progress):** Authentication, database connection, and tested XP engine.
+- [x] **Phase 1 — Core:** Authentication, database connection, and tested XP engine.
 - [ ] **Phase 2 — Gym Module:** Exercise catalog, workouts, sets, personal records, XP, and action log.
 - [ ] **Phase 3 — Frontend:** Login, character screen, workout registration, results, and history.
 - [ ] **Phase 4 — Polish and Deployment:** Demo mode, error handling, documentation, continuous integration, and public deployment.

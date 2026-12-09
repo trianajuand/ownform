@@ -20,8 +20,8 @@ backend/src/
 ├── core/             pure logic: no Express, no database, no modules
 │   ├── errors.js     AppError, the error our own code throws on purpose
 │   └── xp-engine/    levels.js, rules.js
-├── db/               connection, migration runner, transaction helper, migrations/
-├── middlewares/      shared HTTP middlewares (not-found, error-handler, validate, authenticate)
+├── db/               connection, migration runner, transaction helper, demo seed, migrations/
+├── middlewares/      shared HTTP middlewares (not-found, error-handler, validate, authenticate, rate-limit, require-not-demo)
 └── modules/
     ├── health/       the reference module (the pattern every module follows)
     ├── auth/         register, login, me and logout
@@ -72,7 +72,7 @@ Each layer calls only the layer directly below it: routes, then controller, then
 6. **Tests mirror the source tree:** `src/modules/auth/auth.service.js` is tested in `tests/modules/auth/auth.service.test.js`.
 7. **Dependencies between modules are injected from `app.js`.** `app.js` creates every module and gives each one the services it needs from the others: `createAuthModule({ pool, characterService: character.service, gymService: gym.service })`. A module never imports another module's files.
 8. **The `db` argument.** Every repository method takes its data first and an optional last argument `db`, which defaults to the pool: `createStat({ userId, module }, db = pool)`. The services that other modules call also accept an optional `db` and pass it unchanged to the repository. See the next section.
-9. **Protected routes.** A module that needs a logged-in user receives `authenticate` from `app.js` (convention 7) and puts it in its routes before the controller function: `router.get('/me', authenticate, controller.me)`. It never imports anything from `auth`. See "Authentication and the authenticated user".
+9. **Protected routes.** A module that needs a logged-in user receives `authenticate` from `app.js` (convention 7) and puts it in its routes before the controller function: `router.get('/me', authenticate, controller.me)`. It never imports anything from `auth`. A route that changes data also puts `requireNotDemo` right after `authenticate`. See "Authentication and the authenticated user" and "Security middlewares and the demo account".
 
 ### Transactions and the `db` argument
 
@@ -88,6 +88,19 @@ A use case that must save rows in several tables, possibly of several modules, s
 5. **Slow work goes before the transaction.** Hashing the password (about 270 ms) is done before `runInTransaction`, so the database connection is not held while it runs.
 6. **The use case belongs to the module that starts it.** `auth` does not write into `stats` or `gym_profiles`. It asks `character` and `gym` through their services, and each of them writes only its own tables.
 7. **The mistake to watch for.** A call inside the callback that does not receive the client uses the pool, so the rollback does not undo it. This was checked with a real database: the row stays saved after the rollback.
+
+### Security middlewares and the demo account
+
+The rules:
+
+1. **Order in `app.js`.** `helmet()` first, then the general rate limiter, then `express.json()`, then `cookieParser()`, then the routers, and last `notFound` and `errorHandler`. `helmet` goes first so every response carries the security headers, including the 400 of a malformed JSON body. The limiter goes before the body parsing, so a client over its limit is refused without the server reading its body.
+2. **Rate limiters.** `middlewares/rate-limit.js` exports `createGeneralLimiter()` (300 requests per IP every 15 minutes, for the whole API) and `createAuthLimiter()` (10 requests per IP every 15 minutes, shared by `register`, `login` and `demo`). `app.js` creates the auth limiter and injects it into the auth module (convention 7), which puts it in its routes. A client over its limit gets `AppError('TOO_MANY_REQUESTS')`, which the central handler answers with 429 and the usual error shape. The counters live in the memory of the process, so they restart with the server and are not shared between several processes.
+3. **IP address behind a proxy.** The limiters count by `req.ip`. Behind a proxy or a hosting platform, that is the address of the proxy unless Express is told to trust it (`trust proxy`), and then all users would share one counter. This is decided when the application is deployed (Phase 4).
+4. **The demo account is a user with the role `demo`.** It is created by `db/seed-demo.js` (`npm run seed:demo`), which inserts the rows of `users`, `stats` and `gym_profiles` in one transaction. A seed may write to several tables because it is infrastructure, like a migration, and not a module. Its `password_hash` is `!`, which is not a valid bcrypt hash, so `bcrypt.compare` never matches it and nobody can log in to it with a password. The seed does nothing if a demo user already exists.
+5. **A demo session only starts through `POST /api/auth/demo`.** The service method `demo()` reads the user with `authRepository.findDemoUser()` and signs a token with the role `demo`. If the seed was never run, it throws `DEMO_UNAVAILABLE` (503).
+6. **`requireNotDemo` blocks the demo account from routes that write.** `middlewares/require-not-demo.js` exports a plain middleware (it has no dependencies, so it is not a factory). It reads `req.user.role`, which comes from the token, and throws `FORBIDDEN` (403) when it is `demo`. If `req.user` does not exist, because `authenticate` did not run, it throws `UNAUTHORIZED`, so a wrong order never lets a request through. A route that writes data uses the chain `authenticate`, `requireNotDemo`, `validate(schema)`, controller function.
+7. **Error codes added:** `FORBIDDEN` (403), `TOO_MANY_REQUESTS` (429) and `DEMO_UNAVAILABLE` (503), in `STATUS_BY_CODE`.
+8. **Content Security Policy.** `helmet()` sends a strict `Content-Security-Policy` by default. It does not affect JSON responses, but it has to be reviewed in Phase 3 if Express serves the frontend pages.
 
 ### Adding a module
 
@@ -211,6 +224,7 @@ Still open: the demo user is read-only through a `requireNotDemo` middleware tha
 - Without an automatic check, a rule can be broken by mistake. Code review and, later, lint rules are the protection.
 - A call without the client inside a transaction fails silently: nothing reports it, and the row is simply not rolled back. Code review is the protection. A test that forces a failure in the last step and checks that no row was left behind would detect it, but the auth module has no permanent tests yet.
 - A route that forgets `authenticate` is public, and nothing reports it. Code review is the protection. A test per protected route that expects 401 without a cookie would detect it.
+- A route that changes data and forgets `requireNotDemo` lets the demo account change it, and nothing reports it. Code review is the protection. When the Gym module has write routes, a test per route that expects 403 for the demo role would detect it.
 - A token cannot be revoked by the server before it expires, so logout only clears the cookie in the browser (rule 7 of "Authentication and the authenticated user").
 
 **Guidance**
@@ -218,6 +232,7 @@ Still open: the demo user is read-only through a `requireNotDemo` middleware tha
 - Keep `health` as the model: copy its shape for new modules.
 - Every method that can run inside a transaction takes `db` as its last argument.
 - Every protected route puts `authenticate` before its controller function.
+- Every route that changes data puts `requireNotDemo` right after `authenticate`.
 
 ## Status
 
@@ -226,3 +241,4 @@ Accepted. Date: 2026-11-02. It refines [001 Modular monolith](001-architecture.m
 Amended on 2026-11-09: the `character` and `gym` modules and the registration transaction were built, so the two items that were "decided later" about transactions are now decided (sections "Transactions and the `db` argument" and convention 7). The schema file is named `<name>.schema.js`, as in the auth module.
 
 Amended on 2026-12-08: authentication was built (token manager, cookie, `authenticate`, `GET /api/auth/me` and logout), so the item that was "decided later" is now decided (section "Authentication and the authenticated user", convention 9 and alternatives 7 to 9). The note about mobile authentication was replaced by a reference to [006 Web application only](006-web-only.md).
+

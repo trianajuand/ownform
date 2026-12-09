@@ -7,7 +7,7 @@ import { createTokenManager } from './auth.tokens.js';
 import { createAuthenticate } from '../../middlewares/authenticate.js';
 import { withTransaction } from '../../db/transaction.js';
 
-export function createAuthModule({ pool, characterService, gymService, jwtSecret }) {
+export function createAuthModule({ pool, characterService, gymService, jwtSecret, authLimiter }) {
   const authRepository = createAuthRepository({ pool });
   const tokenManager = createTokenManager({ secret: jwtSecret });
 
@@ -25,7 +25,7 @@ export function createAuthModule({ pool, characterService, gymService, jwtSecret
   const authenticate = createAuthenticate({ verifyToken: tokenManager.verify });
 
   return {
-    router: createAuthRouter({ authController, authenticate }),
+    router: createAuthRouter({ authController, authenticate, authLimiter }),
     authenticate,
   };
 }

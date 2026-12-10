@@ -18,6 +18,7 @@
     "lint": "eslint .",
     "format": "prettier --write .",
     "seed:demo": "node --env-file=.env src/db/seed-demo.js",
+    "seed:exercises": "node --env-file=.env src/db/seed-exercises.js",
     "format:check": "prettier --check ."
   },
   "keywords": [],

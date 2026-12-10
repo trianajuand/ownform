@@ -5,5 +5,9 @@ export function createGymService({ gymRepository }) {
     async createProfile({ userId, trainingFocus }, db) {
       return gymRepository.createProfile({ userId, trainingFocus }, db);
     },
+
+    async listExercises() {
+      return gymRepository.listExercises();
+    },
   };
 }

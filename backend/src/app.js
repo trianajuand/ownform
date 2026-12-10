@@ -49,6 +49,7 @@ export function createApp({ pool, jwtSecret }) {
   // Mount routes
   app.use('/api/health', health.router);
   app.use('/api/auth', auth.router);
+  app.use('/api/gym', gym.createRouter({ authenticate: auth.authenticate }));
 
   // Order matters: these two go last, after every route.
   app.use(notFound);
